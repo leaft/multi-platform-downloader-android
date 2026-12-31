@@ -15,6 +15,7 @@ import com.local.multiplatformdownloader.core.network.ParserHttpClient
 import com.local.multiplatformdownloader.core.settings.SettingsRepository
 
 import com.local.multiplatformdownloader.BuildConfig
+import com.local.multiplatformdownloader.core.compat.LegacyCompatibility
 
 import android.content.Context
 import android.content.Intent
@@ -84,6 +85,15 @@ internal class UpdateRepository @Inject constructor(
     }
 
     suspend fun check(manual: Boolean) = checkMutex.withLock {
+        if (BuildConfig.APPLICATION_ID != LegacyCompatibility.PUBLISHED_APPLICATION_ID) {
+            if (manual) {
+                _state.value = _state.value.copy(
+                    status = UpdateStatus.IDLE,
+                    message = "独立安装版需要手动更新，无法安装原版更新包",
+                )
+            }
+            return
+        }
         if (_state.value.status == UpdateStatus.DOWNLOADING || _state.value.status == UpdateStatus.VALIDATING) return
         val today = LocalDate.now().toEpochDay()
         val lastCheck = runCatching { settingsRepository.current().lastUpdateCheckEpochDay }

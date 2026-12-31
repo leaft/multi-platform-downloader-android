@@ -6,6 +6,9 @@ plugins {
     id("com.google.dagger.hilt.android")
 }
 
+// Use -PstandaloneFix=true when signing independently of the upstream app.
+val standaloneFix = providers.gradleProperty("standaloneFix").orNull == "true"
+
 val releaseMinifyEnabled = providers.gradleProperty("releaseMinifyEnabled")
     .orNull
     ?.toBooleanStrictOrNull()
@@ -33,8 +36,16 @@ android {
         vectorDrawables.useSupportLibrary = true
     }
 
+    if (standaloneFix) {
+        sourceSets.getByName("release").res.srcDir("src/standaloneFix/res")
+    }
+
     buildTypes {
         release {
+            if (standaloneFix) {
+                applicationIdSuffix = ".leaft"
+                versionNameSuffix = "-leaft.1"
+            }
             isMinifyEnabled = releaseMinifyEnabled
             isShrinkResources = releaseMinifyEnabled
             proguardFiles(
