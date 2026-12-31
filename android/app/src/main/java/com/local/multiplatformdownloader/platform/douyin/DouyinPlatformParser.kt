@@ -109,7 +109,7 @@ internal class DouyinPlatformParser @Inject constructor(
             name: String,
             url: String,
             headers: Map<String, String>,
-            cookie: String = cookieHeader,
+            cookie: String,
         ): JSONObject? {
             val response = try {
                 httpClient.get(
@@ -140,6 +140,7 @@ internal class DouyinPlatformParser @Inject constructor(
             }
             val detail = response.body.takeIf(String::isNotBlank)
                 ?.let { DouyinFallbackExtractor.findExactDetailFromBody(it, itemId) }
+                ?.takeIf { item.kind != MediaKind.IMAGE || hasDownloadableImage(it) }
             attempts += ParserAttempt(
                 strategy = name,
                 selected = detail != null,
@@ -151,8 +152,16 @@ internal class DouyinPlatformParser @Inject constructor(
 
         val signedDetail = signedDetailUrl(itemId)
         val desktopHeaders = desktopHeaders("https://www.douyin.com/${if (item.kind == MediaKind.IMAGE) "note" else "video"}/$itemId")
-        val strategies = listOf(
+        // Desktop requests to the share page can redirect to a script-only shell.
+        // Use the public mobile page without forwarding the user's desktop session.
+        val shareNote = Triple(
+            "share_note",
+            "https://www.iesdouyin.com/share/note/$itemId",
+            htmlHeaders("https://www.iesdouyin.com/") + ("User-Agent" to MOBILE_USER_AGENT),
+        )
+        val strategies = listOfNotNull(
             Triple("signed_detail", signedDetail, desktopHeaders),
+            shareNote.takeIf { item.kind == MediaKind.IMAGE },
             Triple(
                 "item_info",
                 "https://www.iesdouyin.com/web/api/v2/aweme/iteminfo/?item_ids=$itemId",
@@ -172,11 +181,7 @@ internal class DouyinPlatformParser @Inject constructor(
                 "https://www.iesdouyin.com/share/video/$itemId",
                 htmlHeaders("https://www.iesdouyin.com/"),
             ),
-            Triple(
-                "share_note",
-                "https://www.iesdouyin.com/share/note/$itemId",
-                htmlHeaders("https://www.iesdouyin.com/"),
-            ),
+            shareNote.takeUnless { item.kind == MediaKind.IMAGE },
             Triple(
                 "work_page",
                 "https://www.douyin.com/${if (item.kind == MediaKind.IMAGE) "note" else "video"}/$itemId",
@@ -184,7 +189,8 @@ internal class DouyinPlatformParser @Inject constructor(
             ),
         )
         strategies.forEach { (name, url, headers) ->
-            attempt(name, url, headers)?.let { detail ->
+            val cookie = if (name == "share_note") "" else cookieHeader
+            attempt(name, url, headers, cookie)?.let { detail ->
                 return DouyinResolution(detail, attempts)
             }
         }
@@ -201,6 +207,14 @@ internal class DouyinPlatformParser @Inject constructor(
             else -> "抖音多个解析入口均未返回目标作品信息"
         }
         return DouyinResolution(null, attempts, code, message)
+    }
+
+    private fun hasDownloadableImage(detail: JSONObject): Boolean {
+        val images = detail.optJSONArray("images") ?: return false
+        return (0 until images.length()).any { index ->
+            val image = images.optJSONObject(index) ?: return@any false
+            DouyinMediaNormalizer.extractImageUrls(image).isNotEmpty()
+        }
     }
 
     private fun signedDetailUrl(itemId: String): String {

@@ -167,6 +167,38 @@ class PlatformParsersTest {
     }
 
     @Test
+    fun `douyin short note recovers both images from the public mobile share page after a 403`() {
+        val itemId = "7670091606150329338"
+        val page = """
+            <script>window._ROUTER_DATA = {"loaderData":{"note":{"item_list":[
+              {"aweme_id":"9999999999999999999","images":[{"url_list":["https://cdn.example/other"]}]},
+              {"aweme_id":"$itemId","images":[
+                {"download_url_list":["https://cdn.example/1.webp"]},
+                {"url_list":["https://cdn.example/2.webp"]}
+              ]}
+            ]}}};</script>
+        """.trimIndent()
+        val http = FakeParserHttpClient(ArrayDeque(listOf(
+            response(finalUrl = "https://www.douyin.com/note/$itemId?previous_page=app_code_link"),
+            response(statusCode = 403),
+            response(body = page),
+        )))
+
+        val result = DouyinPlatformParser(http).parse("复制 https://v.douyin.com/example/ 打开抖音", "ttwid=value")
+
+        assertTrue(result.ok)
+        assertEquals(MediaKind.IMAGE, result.kind)
+        assertEquals(itemId, result.contentId)
+        assertEquals(listOf("https://cdn.example/1.webp", "https://cdn.example/2.webp"), result.imageUrls)
+        assertEquals(listOf("signed_detail", "share_note"), result.parserAttempts.map { it.strategy })
+        assertEquals("ttwid=value", http.requests[1].cookie)
+        val share = http.requests.last()
+        assertEquals("https://www.iesdouyin.com/share/note/$itemId", share.url)
+        assertTrue(share.userAgent.contains("Mobile"))
+        assertEquals("", share.cookie)
+    }
+
+    @Test
     fun `douyin parser falls back from blocked detail to exact item info`() {
         val itemId = "7670091606150329338"
         val http = FakeParserHttpClient(
@@ -174,6 +206,7 @@ class PlatformParsersTest {
                 listOf(
                     response(finalUrl = "https://www.douyin.com/note/$itemId"),
                     response(statusCode = 403),
+                    response(body = """{"aweme_id":"$itemId","desc":"metadata only","images":[{"url_list":[]}]}"""),
                     response(
                         body = """{"item_list":[{"aweme_id":"$itemId","images":[{"download_url_list":["https://cdn.example/source.webp"]}]}]}""",
                     ),
@@ -185,9 +218,9 @@ class PlatformParsersTest {
 
         assertTrue(result.ok)
         assertEquals(MediaKind.IMAGE, result.kind)
-        assertEquals(listOf("signed_detail", "item_info"), result.parserAttempts.map { it.strategy })
+        assertEquals(listOf("signed_detail", "share_note", "item_info"), result.parserAttempts.map { it.strategy })
         assertTrue(result.parserAttempts.last().selected)
-        assertTrue(http.requests[2].url.contains("iteminfo"))
+        assertTrue(http.requests[3].url.contains("iteminfo"))
     }
 
     @Test
@@ -338,7 +371,7 @@ class PlatformParsersTest {
         assertTrue(http.requests.isEmpty())
     }
 
-    private data class CapturedRequest(val url: String, val cookie: String)
+    private data class CapturedRequest(val url: String, val cookie: String, val userAgent: String)
 
     private class FakeParserHttpClient(
         private val responses: ArrayDeque<ParserHttpResponse>,
@@ -352,7 +385,7 @@ class PlatformParsersTest {
             cookieHeader: String,
             timeoutSeconds: Long,
         ): ParserHttpResponse {
-            requests += CapturedRequest(url, cookieHeader)
+            requests += CapturedRequest(url, cookieHeader, headers["User-Agent"].orEmpty())
             return responses.removeFirst()
         }
 
@@ -362,7 +395,7 @@ class PlatformParsersTest {
             cookieHeader: String,
             timeoutSeconds: Long,
         ): ParserHttpResponse {
-            requests += CapturedRequest(url, cookieHeader)
+            requests += CapturedRequest(url, cookieHeader, headers["User-Agent"].orEmpty())
             return responses.removeFirst()
         }
 
