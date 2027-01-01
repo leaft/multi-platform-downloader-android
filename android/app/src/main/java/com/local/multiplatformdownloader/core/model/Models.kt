@@ -366,6 +366,7 @@ data class TaskSpec(
     val pendingRedownload: PendingRedownload? = null,
     val bilibiliPending: Boolean = false,
     val bilibiliBatchQuality: String = "",
+    val platformLayout: PlatformLayout? = null,
 ) {
     fun toJson(): String = JSONObject().apply {
         put("task_id", taskId)
@@ -381,6 +382,13 @@ data class TaskSpec(
         put("storage_mode", storageMode.wireValue)
         put("storage_root", storageRoot)
         put("task_folder", taskFolder)
+        platformLayout?.let { layout ->
+            put("platform_layout", JSONObject().apply {
+                put("prefix", layout.prefix)
+                put("first", layout.first)
+                put("step", layout.step)
+            })
+        }
         put("author_key", authorKey)
         put("batch_id", batchId)
         put("creator_child", creatorChild)
@@ -414,6 +422,9 @@ data class TaskSpec(
                 storageRoot = root.optString("storage_root"),
                 taskFolder = root.optString("task_folder").ifBlank {
                     legacyTaskFolderName(createdAt)
+                },
+                platformLayout = root.optJSONObject("platform_layout")?.let {
+                    PlatformLayout(it.getString("prefix"), it.getInt("first"), it.getInt("step"))
                 },
                 authorKey = root.optString("author_key"),
                 batchId = root.optString("batch_id"),
@@ -458,6 +469,8 @@ data class TaskOutput(
     val mimeType: String = "",
     val sizeBytes: Long = 0L,
     val relativePath: String = displayName,
+    // Retain the attachment group and track role independently of the visible filename.
+    val sourceName: String = "",
 ) {
     fun toJson() = JSONObject().apply {
         put("uri", uri)
@@ -465,6 +478,7 @@ data class TaskOutput(
         put("mime_type", mimeType)
         put("size_bytes", sizeBytes)
         put("relative_path", relativePath.ifBlank { displayName })
+        if (sourceName.isNotEmpty()) put("source_name", sourceName)
     }
 
     companion object {
@@ -474,6 +488,7 @@ data class TaskOutput(
                 displayName = value.optString("display_name"),
                 mimeType = value.optString("mime_type"),
                 sizeBytes = value.optLong("size_bytes").coerceAtLeast(0L),
+                sourceName = value.optString("source_name"),
                 relativePath = value.optString("relative_path").ifBlank {
                     value.optString("display_name")
                 },

@@ -158,6 +158,17 @@ internal fun SettingsScreen(
         item { HorizontalDivider() }
         item { Text("保存位置", style = MaterialTheme.typography.titleMedium) }
         item {
+            ListItem(
+                headlineContent = { Text("按平台聚合") },
+                supportingContent = {
+                    Text("新下载的媒体直接保存到平台文件夹，按作者、发布日期、时间和序号命名。\n例如 抖音/小林-20261219-1830-01.jpg")
+                },
+                trailingContent = {
+                    Switch(checked = uiState.groupByPlatform, onCheckedChange = viewModel::updateGroupByPlatform)
+                },
+            )
+        }
+        item {
             Text(
                 uiState.customTreeUri ?: "内部存储/Download/MultiPlatformDownloader/",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

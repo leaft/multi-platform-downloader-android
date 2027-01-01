@@ -23,7 +23,7 @@ class TaskFolderPruner @Inject constructor(
     private val inspector: StorageInspector,
 ) {
     internal fun pruneIfEmpty(spec: TaskSpec): TaskFolderPruneResult {
-        if (spec.taskFolder.isBlank()) return TaskFolderPruneResult(true, retained = true)
+        if (spec.platformLayout != null || spec.taskFolder.isBlank()) return TaskFolderPruneResult(true, retained = true)
         return if (spec.storageMode == StorageMode.SAF) pruneSaf(spec) else pruneDefault(spec.taskFolder)
     }
 

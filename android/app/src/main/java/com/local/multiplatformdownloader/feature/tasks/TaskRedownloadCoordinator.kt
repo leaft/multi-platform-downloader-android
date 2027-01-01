@@ -199,7 +199,11 @@ internal class TaskRedownloadCoordinator @Inject constructor(
                 variantIndex = selectedVariant,
                 storageMode = resolvedStorage.first,
                 storageRoot = resolvedStorage.second,
-                taskFolder = redownloadTaskFolderName(originalSpec.taskFolder, now, task.id),
+                taskFolder = if (originalSpec.platformLayout != null) {
+                    originalSpec.taskFolder
+                } else {
+                    redownloadTaskFolderName(originalSpec.taskFolder, now, task.id)
+                },
                 mode = selectedMode,
                 previousOutputs = currentTask.outputs,
                 previousFileState = currentTask.fileState,

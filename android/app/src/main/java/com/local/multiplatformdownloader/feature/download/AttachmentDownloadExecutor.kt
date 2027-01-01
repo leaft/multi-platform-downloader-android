@@ -85,7 +85,7 @@ internal class AttachmentDownloadExecutor @Inject constructor(
                 }
             }
             files.forEach { (file, name) ->
-                published += outputPublisher.publish(file, spec, name)
+                published += outputPublisher.publish(file, spec, name, outputIndex = published.size)
                 outputPublisher.recordPublishedOutputs(
                     taskId,
                     published,

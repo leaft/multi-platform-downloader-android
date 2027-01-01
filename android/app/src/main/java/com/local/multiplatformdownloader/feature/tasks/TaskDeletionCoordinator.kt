@@ -86,7 +86,9 @@ class TaskDeletionCoordinator @Inject constructor(
                     put("folder", spec?.taskFolder.orEmpty())
                     put("folder_retained", folderResult.retained)
                 })
-                val message = if (folderResult.retained) {
+                val message = if (spec?.platformLayout != null) {
+                    "任务文件已删除，已保留平台文件夹"
+                } else if (folderResult.retained) {
                     "任务文件已删除；文件夹含其他文件，因此已保留"
                 } else {
                     "任务和下载内容已删除"
@@ -185,7 +187,7 @@ class TaskDeletionCoordinator @Inject constructor(
     )
 
     private fun deleteEmptyTaskFolder(spec: TaskSpec?): FolderDeleteResult {
-        if (spec == null || spec.taskFolder.isBlank()) return FolderDeleteResult(true, retained = true)
+        if (spec == null || spec.platformLayout != null || spec.taskFolder.isBlank()) return FolderDeleteResult(true, retained = true)
         return if (spec.storageMode == StorageMode.SAF) {
             deleteSafFolder(spec)
         } else {

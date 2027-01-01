@@ -99,7 +99,7 @@ internal class CreatorFileOrganizer @Inject constructor(
             publishedAt = spec.result.publishedAt,
         )
         val targetFolder = creatorWorkFolder(profile, work, task.createdAt)
-        if (spec.taskFolder == targetFolder) {
+        if (spec.platformLayout != null || spec.taskFolder == targetFolder) {
             tasks.updateAuthorKey(task.id, profile.key)
             tasks.replaceSpec(task.id, spec.copy(authorKey = profile.key))
             return

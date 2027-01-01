@@ -18,6 +18,7 @@ import com.local.multiplatformdownloader.core.model.StorageMode
 import com.local.multiplatformdownloader.core.model.TaskOutput
 import com.local.multiplatformdownloader.core.model.TaskRecord
 import com.local.multiplatformdownloader.core.model.TaskSpec
+import com.local.multiplatformdownloader.core.model.withPlatformLayout
 import com.local.multiplatformdownloader.core.model.TaskStatus
 import com.local.multiplatformdownloader.core.model.UpdateSource
 import com.local.multiplatformdownloader.core.model.UpdateUiState
@@ -122,6 +123,7 @@ data class MainUiState(
     val isExportingDiagnostics: Boolean = false,
     val message: String = "",
     val preferH264: Boolean = false,
+    val groupByPlatform: Boolean = false,
     val platformRiskCooldownMinutes: Map<SourcePlatform, Int> =
         com.local.multiplatformdownloader.core.settings.defaultPlatformRiskCooldownMinutes(),
     val customTreeUri: String? = null,
@@ -225,7 +227,10 @@ class MainViewModel @Inject internal constructor(
                 selectedMode = settings.defaultMode
                 preferH264 = settings.preferH264
                 _uiState.update {
-                    it.copy(platformRiskCooldownMinutes = settings.platformRiskCooldownMinutes)
+                    it.copy(
+                        platformRiskCooldownMinutes = settings.platformRiskCooldownMinutes,
+                        groupByPlatform = settings.groupByPlatform,
+                    )
                 }
                 customTreeUri = settings.customTreeUri
                 refreshTaskMetadata(tasks)
@@ -492,6 +497,7 @@ class MainViewModel @Inject internal constructor(
         val id = parseSession.id.ifBlank { UUID.randomUUID().toString() }
         val createdAt = System.currentTimeMillis()
         val storageMode = if (customTreeUri.isNullOrBlank()) StorageMode.DEFAULT else StorageMode.SAF
+        val groupByPlatform = _uiState.value.groupByPlatform
         val requestedCids = _uiState.value.selectedBilibiliCids.toSet()
         val requestedAuthorKey = result.authorStableId.takeIf(String::isNotBlank)
             ?.let { creatorKey(result.platform, it) }.orEmpty()
@@ -560,7 +566,7 @@ class MainViewModel @Inject internal constructor(
                         taskFolder = "$taskFolder/P${part.page}_${part.cid}_${partId.take(8)}")
                 }
                 var submissionFailures = 0
-                specs.forEach { child ->
+                specs.withPlatformLayout(groupByPlatform).forEach { child ->
                     try {
                         store.insert(child)
                         scheduler.enqueue(child.taskId, ExistingWorkPolicy.KEEP)
@@ -992,6 +998,11 @@ class MainViewModel @Inject internal constructor(
                 message = "日志已清理"
             }
         }
+    }
+
+    fun updateGroupByPlatform(value: Boolean) {
+        _uiState.update { it.copy(groupByPlatform = value) }
+        viewModelScope.launch { settingsRepository.setGroupByPlatform(value) }
     }
 
     fun updatePreferH264(value: Boolean) {

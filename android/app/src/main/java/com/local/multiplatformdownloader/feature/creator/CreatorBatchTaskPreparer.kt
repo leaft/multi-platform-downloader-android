@@ -10,6 +10,7 @@ import com.local.multiplatformdownloader.core.model.ParseResult
 import com.local.multiplatformdownloader.core.model.SourcePlatform
 import com.local.multiplatformdownloader.core.model.StorageMode
 import com.local.multiplatformdownloader.core.model.TaskSpec
+import com.local.multiplatformdownloader.core.model.withPlatformLayout
 import com.local.multiplatformdownloader.core.model.TaskStatus
 import com.local.multiplatformdownloader.feature.tasks.TaskRedownloadCoordinator
 import com.local.multiplatformdownloader.platform.bilibili.bilibiliPartResult
@@ -78,7 +79,9 @@ internal class CreatorBatchTaskPreparer @Inject constructor(
             val existing = if (result.platform == SourcePlatform.BILIBILI) indexedWork.relatedTasks
                 .sortedByDescending { it.createdAt }.distinctBy { it.contentId }.associateBy { it.contentId } else emptyMap()
             var reusedId = ""
-            specs.forEach { child ->
+            specs.withPlatformLayout(
+                appSettings.groupByPlatform, profile.nickname, indexedWork.publishedAt,
+            ).forEach { child ->
                 val previous = existing[child.result.contentId]
                 if (previous == null) {
                     tasks.insert(child)

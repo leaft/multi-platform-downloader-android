@@ -11,11 +11,14 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
 import com.local.multiplatformdownloader.core.compat.ProductIdentity
 import java.io.File
 
 object PublicStorage {
+    // Parts of one post may start at the same time and share a single SAF directory.
+    @Synchronized
     fun ensureDestination(context: Context, spec: TaskSpec) {
         val mode = effectiveMode(spec)
         if (mode == StorageMode.SAF) {
@@ -26,7 +29,7 @@ object PublicStorage {
                 ?: error("无法创建任务目录 ${spec.taskFolder}")
         } else if (StorageInspector.hasAllFilesAccess()) {
             val directory = StorageInspector.newDefaultTaskDirectory(spec.taskFolder)
-            if (!directory.exists() && !directory.mkdirs()) {
+            if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
                 error("无法创建默认下载目录")
             }
         }
@@ -40,7 +43,15 @@ object PublicStorage {
         relativeDirectory: String = "",
     ): TaskOutput {
         val safeDirectory = validatedRelativeDirectory(relativeDirectory)
-        val relativePath = listOf(safeDirectory, displayName).filter(String::isNotBlank).joinToString("/")
+        fun output(uri: Uri): TaskOutput {
+            // A storage provider may suffix a duplicate during a transactional re-download.
+            val actualName = if (spec.platformLayout == null) displayName else runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: displayName
+            val path = listOf(safeDirectory, actualName).filter(String::isNotBlank).joinToString("/")
+            return TaskOutput(uri.toString(), actualName, mediaMimeType(displayName), source.length(), path)
+        }
         if (effectiveMode(spec) == StorageMode.SAF) {
             val uri = publishToTree(
                 context,
@@ -49,14 +60,9 @@ object PublicStorage {
                 spec.taskFolder,
                 displayName,
                 safeDirectory,
+                replaceExisting = spec.platformLayout == null,
             )
-            return TaskOutput(
-                uri.toString(),
-                displayName,
-                mediaMimeType(displayName),
-                source.length(),
-                relativePath,
-            )
+            return output(uri)
         }
         val mime = mediaMimeType(displayName)
         val values = ContentValues().apply {
@@ -79,7 +85,7 @@ object PublicStorage {
             values.clear()
             values.put(MediaStore.Downloads.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
-            return TaskOutput(uri.toString(), displayName, mime, source.length(), relativePath)
+            return output(uri)
         } catch (error: Throwable) {
             resolver.delete(uri, null, null)
             throw error
@@ -93,6 +99,7 @@ object PublicStorage {
         relativeFolder: String,
         displayName: String,
         relativeDirectory: String,
+        replaceExisting: Boolean,
     ): Uri {
         val root = DocumentFile.fromTreeUri(context, treeUri)
             ?: error("自定义保存目录授权已经失效")
@@ -103,7 +110,7 @@ object PublicStorage {
                 ?: parent.createDirectory(name)
                 ?: error("无法创建子目录 $relativeDirectory")
         }
-        destination.findFile(displayName)?.delete()
+        if (replaceExisting) destination.findFile(displayName)?.delete()
         val mime = mediaMimeType(displayName)
         val target = destination.createFile(mime, displayName)
             ?: error("无法在自定义目录创建 $displayName")

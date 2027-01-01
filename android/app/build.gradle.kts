@@ -43,8 +43,8 @@ android {
     buildTypes {
         release {
             if (standaloneFix) {
-                applicationIdSuffix = ".leaft"
-                versionNameSuffix = "-leaft.1"
+                applicationIdSuffix = ".leaft.platform"
+                versionNameSuffix = "-leaft.2"
             }
             isMinifyEnabled = releaseMinifyEnabled
             isShrinkResources = releaseMinifyEnabled

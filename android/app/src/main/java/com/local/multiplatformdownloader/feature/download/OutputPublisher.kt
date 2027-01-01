@@ -21,13 +21,18 @@ internal class OutputPublisher @Inject constructor(
         spec: TaskSpec,
         displayName: String,
         relativeDirectory: String = "",
-    ): TaskOutput = PublicStorage.publish(
-        context = context,
-        source = source,
-        spec = spec,
-        displayName = displayName,
-        relativeDirectory = relativeDirectory,
-    )
+        outputIndex: Int = 0,
+    ): TaskOutput {
+        val layout = spec.platformLayout
+        val output = PublicStorage.publish(
+            context = context,
+            source = source,
+            spec = spec,
+            displayName = layout?.fileName(displayName, outputIndex) ?: displayName,
+            relativeDirectory = relativeDirectory,
+        )
+        return if (layout == null) output else output.copy(sourceName = displayName)
+    }
 
     suspend fun publishAll(
         taskId: String,
@@ -40,7 +45,7 @@ internal class OutputPublisher @Inject constructor(
         progress("保存到公共下载目录", 0, true)
         val published = mutableListOf<TaskOutput>()
         files.forEach { (file, name) ->
-            published += publish(file, spec, name)
+            published += publish(file, spec, name, outputIndex = published.size)
             recordPublishedOutputs(
                 taskId,
                 published,

@@ -94,12 +94,15 @@ internal fun selectTaskPreview(candidates: List<PreviewCandidate>): TaskPreviewM
     )
 }
 
+private val TaskOutput.previewName: String
+    get() = sourceName.ifBlank { displayName }
+
 internal fun selectTaskPreviews(candidates: List<PreviewCandidate>): List<TaskPreviewMedia> {
     val mixedPostMedia = candidates.filter {
-        it.output.relativePath.substringAfterLast('/').startsWith("media_")
+        it.output.sourceName.ifBlank { it.output.relativePath.substringAfterLast('/') }.startsWith("media_")
     }
     if (mixedPostMedia.isNotEmpty()) {
-        val ordered = mixedPostMedia.sortedBy { it.output.displayName }
+        val ordered = mixedPostMedia.sortedBy { it.output.previewName }
         val imageCandidates = ordered.filter { previewKind(it.mimeType) == TaskPreviewKind.IMAGE }
         return buildList {
             if (imageCandidates.isNotEmpty()) {
@@ -107,7 +110,7 @@ internal fun selectTaskPreviews(candidates: List<PreviewCandidate>): List<TaskPr
             }
             ordered.filter { previewKind(it.mimeType) != TaskPreviewKind.IMAGE }
                 .groupBy { candidate ->
-                    mixedMediaGroupKey(candidate.output.displayName)
+                    mixedMediaGroupKey(candidate.output.previewName)
                         ?: candidate.output.displayName
                 }
                 .values
@@ -177,7 +180,7 @@ internal fun selectPreviewOutput(
         val embedded = videos.firstOrNull { tracksFor(it)?.let { tracks ->
             tracks.hasVideo && tracks.hasAudio
         } == true } ?: videos.firstOrNull { output ->
-            tracksFor(output) == null && !looksLikeSeparateVideoTrack(output.displayName)
+            tracksFor(output) == null && !looksLikeSeparateVideoTrack(output.previewName)
         }
         if (embedded != null) {
             return PreviewSelection(

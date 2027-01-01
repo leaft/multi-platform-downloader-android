@@ -22,6 +22,7 @@ data class AppSettings(
     val defaultMode: DownloadMode = DownloadMode.MERGE_KEEP,
     val preferH264: Boolean = false,
     val customTreeUri: String? = null,
+    val groupByPlatform: Boolean = false,
     val lastUpdateCheckEpochDay: Long = Long.MIN_VALUE,
     val batchDownloadSettings: BatchDownloadSettings = BatchDownloadSettings(),
     val platformRiskUntil: Map<SourcePlatform, Long> = emptyMap(),
@@ -43,6 +44,7 @@ class SettingsRepository @Inject constructor(
                     preferences[DEFAULT_MODE] ?: DownloadMode.MERGE_KEEP.wireValue,
                 ),
                 preferH264 = preferences[PREFER_H264] ?: false,
+                groupByPlatform = preferences[GROUP_BY_PLATFORM] ?: false,
                 customTreeUri = preferences[CUSTOM_TREE_URI]?.takeIf(String::isNotBlank),
                 lastUpdateCheckEpochDay = preferences[LAST_UPDATE_CHECK_EPOCH_DAY] ?: Long.MIN_VALUE,
                 batchDownloadSettings = BatchDownloadSettings.fromJson(
@@ -65,6 +67,10 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setPreferH264(value: Boolean) {
         dataStore.edit { it[PREFER_H264] = value }
+    }
+
+    suspend fun setGroupByPlatform(value: Boolean) {
+        dataStore.edit { it[GROUP_BY_PLATFORM] = value }
     }
 
     suspend fun setCustomTree(uri: String?) {
@@ -104,6 +110,7 @@ class SettingsRepository @Inject constructor(
     companion object {
         val DEFAULT_MODE = stringPreferencesKey("default_mode")
         val PREFER_H264 = booleanPreferencesKey("prefer_h264")
+        val GROUP_BY_PLATFORM = booleanPreferencesKey("group_by_platform")
         val CUSTOM_TREE_URI = stringPreferencesKey("custom_tree_uri")
         val LAST_UPDATE_CHECK_EPOCH_DAY = longPreferencesKey("last_update_check_epoch_day")
         val BATCH_DOWNLOAD_SETTINGS = stringPreferencesKey("batch_download_settings")
