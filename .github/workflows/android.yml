@@ -1,0 +1,99 @@
+name: Android platform APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 394ab4cf9ad7e8492ac60e6dae11bdfd055f8a45
+          path: previous
+          persist-credentials: false
+      - name: Prepare SDK and version
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          echo "CODE=$((48 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build version 47 for the upgrade test
+        working-directory: previous/android
+        run: |
+          ./gradlew --no-daemon -PstandaloneFix=true -PreleaseMinifyEnabled=false \
+            -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/35.0.0/aapt2" :app:assembleRelease
+      - name: Run unit tests and build ARM64 release
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon -PstandaloneFix=true -PreleaseMinifyEnabled=false \
+            -PplatformVersionCode="$CODE" :app:testReleaseUnitTest :app:assembleRelease
+      - name: Sign for upgrade test and verify release identity
+        id: sign
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.PLATFORM_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PLATFORM_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/platform.p12"
+          trap 'rm -f "$key"' EXIT
+          mkdir dist
+          if [[ -z "$KEYSTORE_B64" && -z "$STORE_PASSWORD" ]]; then
+            echo "::notice::No signing secrets. Exporting only the unsigned APK for local signing."
+            export STORE_PASSWORD="$(openssl rand -hex 24)"
+            keytool -genkeypair -keystore "$key" -storetype PKCS12 -alias platform \
+              -storepass:env STORE_PASSWORD -keyalg RSA -keysize 2048 -validity 2 -dname CN=SmokeTest
+            kind=unsigned
+          else
+            test -n "$KEYSTORE_B64" && test -n "$STORE_PASSWORD" || exit 1
+            printf %s "$KEYSTORE_B64" | base64 --decode > "$key"
+            kind=signed
+          fi
+          for build in previous/android android; do
+            input="$build/app/build/outputs/apk/release/app-release-unsigned.apk"
+            zipalign -P 16 -f 4 "$input" "$build/aligned.apk"
+            apksigner sign --ks "$key" --ks-key-alias platform --ks-pass env:STORE_PASSWORD \
+              --v4-signing-enabled false --out "$build/test.apk" "$build/aligned.apk"
+            apksigner verify --print-certs "$build/test.apk" > "$build/certificate.txt"
+            zipalign -P 16 -c 4 "$build/test.apk"
+          done
+          if [[ "$kind" == signed ]]; then
+            grep -Fx 'Signer #1 certificate SHA-256 digest: 0836d847b0e4a93d1db927a8d34a510cd382d160afd99724efa6238039cb0f0c' android/certificate.txt
+            cp android/test.apk "dist/MultiPlatformDownloader-$CODE-arm64.apk"
+          else
+            cp android/aligned.apk "dist/MultiPlatformDownloader-$CODE-arm64-unsigned.apk"
+          fi
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          sha256sum dist/*.apk
+      - name: Allow emulator access to KVM
+        run: sudo chmod 666 /dev/kvm
+      - name: Verify upgrade from v47 and cold start
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash android/ci/upgrade-smoke.sh previous/android/test.apk android/test.apk "$CODE"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: android-arm64-${{ steps.sign.outputs.kind }}-${{ github.run_number }}
+          path: dist/*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

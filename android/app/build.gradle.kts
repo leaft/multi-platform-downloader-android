@@ -25,7 +25,11 @@ android {
         applicationId = "com.local.douyindownloader"
         minSdk = 29
         targetSdk = 34
-        versionCode = 47
+        versionCode = if (standaloneFix) {
+            providers.gradleProperty("platformVersionCode").orNull?.toInt()?.also {
+                require(it >= 48) { "Platform build must upgrade version 47" }
+            } ?: 48
+        } else 47
         versionName = "1.8.2"
 
         ndk {
@@ -44,7 +48,7 @@ android {
         release {
             if (standaloneFix) {
                 applicationIdSuffix = ".leaft.platform"
-                versionNameSuffix = "-leaft.2"
+                versionNameSuffix = "-leaft.3"
             }
             isMinifyEnabled = releaseMinifyEnabled
             isShrinkResources = releaseMinifyEnabled
