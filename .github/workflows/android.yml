@@ -56,11 +56,13 @@ jobs:
           trap 'rm -f "$key"' EXIT
           mkdir dist
           if [[ -z "$KEYSTORE_B64" && -z "$STORE_PASSWORD" ]]; then
-            echo "::notice::No signing secrets. Exporting only the unsigned APK for local signing."
+            echo "::warning::未配置签名。此产物不能直接安装，须先用聚合版原私钥签名。"
+            echo '### 未签名，不能直接安装' >> "$GITHUB_STEP_SUMMARY"
+            echo '这个 APK 仅供本地签名。请保留旧版，待签名后再覆盖安装。' >> "$GITHUB_STEP_SUMMARY"
             export STORE_PASSWORD="$(openssl rand -hex 24)"
             keytool -genkeypair -keystore "$key" -storetype PKCS12 -alias platform \
               -storepass:env STORE_PASSWORD -keyalg RSA -keysize 2048 -validity 2 -dname CN=SmokeTest
-            kind=unsigned
+            kind=UNSIGNED-DO-NOT-INSTALL
           else
             test -n "$KEYSTORE_B64" && test -n "$STORE_PASSWORD" || exit 1
             printf %s "$KEYSTORE_B64" | base64 --decode > "$key"
