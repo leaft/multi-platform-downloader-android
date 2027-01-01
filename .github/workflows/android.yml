@@ -30,7 +30,9 @@ jobs:
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
           echo "CODE=$((48 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          # Use the official Google, Maven Central and plugin repositories on hosted runners.
+          sed -i '/maven.aliyun.com/d' {previous/android,android}/settings.gradle.kts
       - name: Build version 47 for the upgrade test
         working-directory: previous/android
         run: |
